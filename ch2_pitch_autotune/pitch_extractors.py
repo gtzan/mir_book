@@ -1,5 +1,17 @@
 import numpy as np 
 
+def pitch_zcrs2(frame, srate, rms_thresh=0.01, max_cv=0.25, fmin=50.0, fmax=1000.0):
+    if np.sqrt(np.mean(frame**2)) < rms_thresh:
+        return 0.0
+    indices = np.nonzero((frame[1:] >= 0) & (frame[:-1] < 0))[0]
+    if len(indices) < 3:
+        return 0.0
+    diffs = np.diff(indices)
+    mean_period = np.mean(diffs)
+    pitch_estimate = srate / mean_period
+    if not (fmin <= pitch_estimate <= fmax) or (np.std(diffs) / mean_period) > max_cv:
+        return 0.0
+    return pitch_estimate
 
 def pitch_zcrs(frame, srate):
     indices = np.nonzero((frame[1:] >= 0) & (frame[:-1] < 0))[0]
