@@ -1,1 +1,76 @@
 
+def pitch_zcrs(frame, srate):
+    indices = np.nonzero((frame[1:] >= 0) & (frame[:-1] < 0))[0]
+    pitch_estimate = (srate / np.mean(np.diff(indices)))
+    return pitch_estimate
+
+def pitch_fft(frame, srate):
+    mag = np.abs(np.fft.fft(frame))
+    mag = mag[0:int(len(mag)/2)]
+    pitch_estimate = np.argmax(mag) * (srate / len(frame))
+    return pitch_estimate
+
+def pitch_acr(frame, srate):
+    acr = np.correlate(frame, frame, mode='full')
+    acr = acr[int(len(acr)/2):]
+    low_lag = np.argmin(acr)
+    max_lag = np.argmax(acr[low_lag:])
+
+    pitch_estimate = srate/float(low_lag + max_lag)
+    return pitch_estimate
+
+def pitch_rabiner_autoc(frame, srate, min_f0_hz=50.0, max_f0_hz=500.0, voicing_threshold=0.3, min_peak_amp=1e-3):
+    """
+    Frame-level Rabiner autocorrelation pitch estimator with center-clipping.
+    Computes linear autocorrelation using FFT, then determines the fundamental frequency.
+    """
+    # Preliminary peak-amplitude check
+    if np.max(np.abs(frame)) < min_peak_amp:
+        return 0.0
+
+    frame_len = len(frame)
+    # Compute next power of two for efficient linear convolution/correlation
+    fft_size = int(1 << (2 * frame_len - 1 - 1).bit_length())
+    if fft_size <= 1:
+        fft_size = 1
+
+    # Clipping level c_L: 64% of smaller peak abs in first 10 ms and last 10 ms
+    edge_len = int(round(10.0 * 1e-3 * srate))
+    if edge_len < len(frame):
+        first_10ms_peak = np.max(np.abs(frame[:edge_len]))
+        last_10ms_peak = np.max(np.abs(frame[-edge_len:]))
+        clip_level = 0.64 * min(first_10ms_peak, last_10ms_peak)
+    else:
+        clip_level = 0.64 * np.max(np.abs(frame))
+
+    # Center clipping + infinite peak clipping -> {-1, 0, +1}
+    clipped = np.zeros(frame_len, dtype=np.float64)
+    clipped[frame > clip_level] = 1.0
+    clipped[frame < -clip_level] = -1.0
+
+    # FFT-based linear autocorrelation
+    spec = np.fft.rfft(clipped, n=fft_size)
+    acf = np.fft.irfft(spec * np.conj(spec), n=fft_size)
+
+    r0 = float(acf[0])
+    if r0 <= 1e-12:
+        return 0.0
+
+    min_lag = max(1, int(np.floor(srate / max_f0_hz)))
+    max_lag = min(frame_len - 1, int(np.ceil(srate / min_f0_hz)))
+    
+    if min_lag >= max_lag:
+        return 0.0
+
+    lags = np.arange(min_lag, max_lag + 1)
+    norm_r = acf[lags] / r0
+    best_idx = int(np.argmax(norm_r))
+    best_val = float(norm_r[best_idx])
+    best_lag = int(lags[best_idx])
+
+    # Voiced/unvoiced decision
+    if best_val > voicing_threshold:
+        return srate / best_lag
+    else:
+        return 0.0
+
