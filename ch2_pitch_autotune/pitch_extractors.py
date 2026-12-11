@@ -1,3 +1,5 @@
+import numpy as np 
+
 
 def pitch_zcrs(frame, srate):
     indices = np.nonzero((frame[1:] >= 0) & (frame[:-1] < 0))[0]
