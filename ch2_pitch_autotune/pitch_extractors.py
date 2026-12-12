@@ -33,7 +33,7 @@ def pitch_acr(frame, srate):
     pitch_estimate = srate/float(low_lag + max_lag)
     return pitch_estimate
 
-def pitch_rabiner_acr(frame, srate, min_f0_hz=50.0, max_f0_hz=500.0, voicing_threshold=0.3, min_peak_amp=1e-3):
+def pitch_rabiner_acr(frame, srate, min_f0_hz=50.0, max_f0_hz=1200.0, voicing_threshold=0.3, min_peak_amp=1e-3):
     """
     Frame-level Rabiner autocorrelation pitch estimator with center-clipping.
     Computes linear autocorrelation using FFT, then determines the fundamental frequency.
