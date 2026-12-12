@@ -1,5 +1,45 @@
 import numpy as np 
 
+
+from scipy.signal import butter, lfilter
+
+def butter_lowpass_filter(data, cutoff, fs, order=5):
+    """Applies a Butterworth low-pass filter to the signal."""
+    nyq = 0.5 * fs
+    normal_cutoff = cutoff / nyq
+    b, a = butter(order, normal_cutoff, btype='low', analog=False)
+    y = lfilter(b, a, data)
+    return y
+
+def improved_pitch_zcrs(frame, srate, cutoff_hz=1000.0, rms_thresh=0.01):
+    """
+    An improved zero-crossing pitch tracker that applies a low-pass filter
+    to eliminate high-frequency harmonics before calculating zero crossings.
+    """
+    # 1. Skip quiet frames
+    if np.sqrt(np.mean(frame**2)) < rms_thresh:
+        return 0.0
+    
+    # 2. Apply low-pass filter to isolate the fundamental frequency (F0)
+    filtered_frame = butter_lowpass_filter(frame, cutoff_hz, srate, order=4)
+    
+    # 3. Find positive-going zero crossings
+    indices = np.nonzero((filtered_frame[1:] >= 0) & (filtered_frame[:-1] < 0))[0]
+    if len(indices) < 3:
+        return 0.0
+    
+    # 4. Calculate period average
+    diffs = np.diff(indices)
+    mean_period = np.mean(diffs)
+    return srate / mean_period
+
+# Run the tracker on the audio signal
+_, pt_track_improved_zcr = pitch_track(audio_signal, hopSize, winSize, improved_pitch_zcrs)
+
+# Evaluate the improved tracker against the pYIN ground truth
+eval_improved_zcr = evaluate_pitch_tracker(pt_track_improved_zcr, f0_cleaned, name="Low-Pass Filtered Zero-Crossing Tracker")
+print_evaluation_results(eval_improved_zcr)
+
 def pitch_zcrs2(frame, srate, rms_thresh=0.01, max_cv=0.25, fmin=50.0, fmax=1000.0):
     if np.sqrt(np.mean(frame**2)) < rms_thresh:
         return 0.0
