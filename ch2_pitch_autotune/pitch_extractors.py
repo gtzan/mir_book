@@ -151,3 +151,52 @@ def pitch_rabiner_acr(frame, srate, min_f0_hz=50.0, max_f0_hz=1200.0, voicing_th
     else:
         return 0.0
  
+
+from scipy.signal import butter, lfilter
+import numpy as np
+
+def steep_lowpass_filter(data, cutoff, fs, order=6):
+    nyq = 0.5 * fs
+    normal_cutoff = cutoff / nyq
+    b, a = butter(order, normal_cutoff, btype='low', analog=False)
+    y = lfilter(b, a, data)
+    return y
+
+def adaptive_steep_zcr(frame, srate, rms_thresh=0.01):
+    """
+    Super heavily low-passed ZCR detector targeting the base fundamental frequency
+    of the trumpet by wiping out almost all harmonics above 450 Hz.
+    """
+    # 1. Active frame detection
+    rms = np.sqrt(np.mean(frame**2))
+    if rms < rms_thresh:
+        return 0.0
+
+    # 2. Steep low-pass filter to isolate the fundamental F0
+    filtered_frame = steep_lowpass_filter(frame, cutoff=450.0, fs=srate, order=6)
+
+    # 3. Find precise positive-going zero crossings via linear interpolation
+    pos_crossings = []
+    for i in range(len(filtered_frame) - 1):
+        s1 = filtered_frame[i]
+        s2 = filtered_frame[i + 1]
+        if s1 < 0 and s2 >= 0: # Strict positive-going crossing
+            t_cross = i + abs(s1) / (abs(s1) + abs(s2))
+            pos_crossings.append(t_cross)
+
+    if len(pos_crossings) < 2:
+        return 0.0
+
+    # 4. Measure period between the first and last positive-going crossings
+    num_periods = len(pos_crossings) - 1
+    duration_samples = pos_crossings[-1] - pos_crossings[0]
+    if duration_samples == 0:
+        return 0.0
+
+    # F0 = srate * cycles / duration in samples
+    f0 = (num_periods * srate) / duration_samples
+
+    # Normal trumpet F0 search range sanity check
+    if f0 < 150.0 or f0 > 1200.0:
+        return 0.0
+    return f0
