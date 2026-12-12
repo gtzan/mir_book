@@ -57,13 +57,43 @@ def pitch_fft(frame, srate):
     pitch_estimate = np.argmax(mag) * (srate / len(frame))
     return pitch_estimate
 
-def pitch_acr(frame, srate):
-    acr = np.correlate(frame, frame, mode='full')
-    acr = acr[int(len(acr)/2):]
-    low_lag = np.argmin(acr)
-    max_lag = np.argmax(acr[low_lag:])
 
-    pitch_estimate = srate/float(low_lag + max_lag)
+def pitch_acr(frame, srate, method='fft_autocorrelation', min_f0=50.0, max_f0=2000.0):
+    # Determine lag bounds corresponding to min_f0 and max_f0
+    min_lag = int(np.floor(srate / max_f0))
+    max_lag = int(np.ceil(srate / min_f0))
+
+    # Clip lags to stay within the bounds of the frame size
+    min_lag = max(1, min(min_lag, len(frame) - 1))
+    max_lag = max(min_lag, min(max_lag, len(frame)))
+
+    n = len(frame)
+
+    if method == 'autocorrelation':
+        # 1. Full autocorrelation using np.correlate over the entire array
+        full_corr = np.correlate(frame, frame, mode='full')
+        acr = full_corr[n - 1:]  # Slice from lag 0 onwards
+        # Find peak lag within the bounded search region
+        best_lag = min_lag + np.argmax(acr[min_lag:max_lag])
+
+    elif method == 'fft_autocorrelation':
+        # 2. FFT-based autocorrelation
+        f_size = 2 ** (int(np.ceil(np.log2(2 * n - 1))))
+        fft_frame = np.fft.fft(frame, n=f_size)
+        power_spectrum = fft_frame * np.conj(fft_frame)
+        acr = np.fft.ifft(power_spectrum).real
+        acr = acr[:n]
+        # Find peak lag within the bounded search region
+        best_lag = min_lag + np.argmax(acr[min_lag:max_lag])
+
+    else:
+        raise ValueError("Method must be 'autocorrelation' or 'fft_autocorrelation'")
+
+    denom = float(best_lag)
+    if denom == 0.0:
+        return 0.0
+
+    pitch_estimate = srate / denom
     return pitch_estimate
 
 def pitch_rabiner_acr(frame, srate, min_f0_hz=50.0, max_f0_hz=1200.0, voicing_threshold=0.3, min_peak_amp=1e-3):
