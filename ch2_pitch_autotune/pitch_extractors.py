@@ -33,13 +33,6 @@ def improved_pitch_zcrs(frame, srate, cutoff_hz=1000.0, rms_thresh=0.01):
     mean_period = np.mean(diffs)
     return srate / mean_period
 
-# Run the tracker on the audio signal
-_, pt_track_improved_zcr = pitch_track(audio_signal, hopSize, winSize, improved_pitch_zcrs)
-
-# Evaluate the improved tracker against the pYIN ground truth
-eval_improved_zcr = evaluate_pitch_tracker(pt_track_improved_zcr, f0_cleaned, name="Low-Pass Filtered Zero-Crossing Tracker")
-print_evaluation_results(eval_improved_zcr)
-
 def pitch_zcrs2(frame, srate, rms_thresh=0.01, max_cv=0.25, fmin=50.0, fmax=1000.0):
     if np.sqrt(np.mean(frame**2)) < rms_thresh:
         return 0.0
