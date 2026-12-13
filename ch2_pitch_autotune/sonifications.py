@@ -1,4 +1,7 @@
 import numpy as np
+from scipy.interpolate import interp1d
+
+
 
 
 def sonify(amp_track, pitch_track, srate, hop_size):
