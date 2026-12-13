@@ -257,3 +257,56 @@ ef pitch_acr_interpolated(frame, srate, fmin=80.0, fmax=800.0):
         refined_lag = peak_lag
 
     return srate / refined_lag
+
+
+
+def pitch_sac(frame, srate=44100, fmin=80.0, fmax=800.0, num_harmonics=5):
+    """
+    Subharmonic Accumulation (SAC) pitch tracker implementation based on Gomez Flamenco.
+    Computes the spectrum of the frame and accumulates spectral magnitude at subharmonics
+    to find the dominant pitch candidate.
+    """
+    # 1. Apply window and perform FFT
+    N = len(frame)
+    if N == 0:
+        return 0.0
+    
+    windowed = frame * np.hanning(N)
+    fft_result = np.fft.rfft(windowed)
+    magnitudes = np.abs(fft_result)
+    frequencies = np.fft.rfftfreq(N, 1.0 / srate)
+    
+    # Avoid empty spectrum edge cases
+    if np.sum(magnitudes) == 0:
+        return 0.0
+    
+    # 2. Define pitch candidates (e.g., 2Hz resolution from fmin to fmax)
+    candidates = np.arange(fmin, fmax + 2.0, 2.0)
+    scores = np.zeros_like(candidates)
+    
+    # Interpolation function for safe frequency lookup
+    def get_magnitude(freq):
+        if freq < frequencies[0] or freq > frequencies[-1]:
+            return 0.0
+        # Find closest index
+        idx = np.searchsorted(frequencies, freq)
+        return magnitudes[min(idx, len(magnitudes) - 1)]
+    
+    # 3. Compute SAC score for each candidate fundamental frequency f0
+    for i, f0 in enumerate(candidates):
+        accumulated_score = 0.0
+        # Accumulate magnitudes at subharmonics and harmonics of the candidate
+        for h in range(1, num_harmonics + 1):
+            # Harmonic frequency
+            f_harmonic = f0 * h
+            accumulated_score += get_magnitude(f_harmonic)
+            
+            # Subharmonic frequency mapping
+            f_subharmonic = f0 / h
+            accumulated_score += get_magnitude(f_subharmonic)
+            
+        scores[i] = accumulated_score
+        
+    # 4. Return candidate with maximum accumulated score
+    best_idx = np.argmax(scores)
+    return candidates[best_idx]
