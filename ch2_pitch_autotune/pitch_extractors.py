@@ -200,3 +200,48 @@ def adaptive_steep_zcr(frame, srate, rms_thresh=0.01):
     if f0 < 150.0 or f0 > 1200.0:
         return 0.0
     return f0
+
+
+
+ef pitch_acr_interpolated(frame, srate, fmin=80.0, fmax=800.0):
+    """
+    Autocorrelation pitch tracker using Parabolic Interpolation
+    to achieve sub-sample accuracy (better than 10 cents resolution) 
+    at low-latency frame sizes.
+    """
+    N = len(frame)
+    if np.max(np.abs(frame)) < 1e-4:
+        return 0.0
+
+    # 1. Compute Autocorrelation
+    r = np.correlate(frame, frame, mode='full')
+    r = r[N-1:] # Keep non-negative lags
+
+    # Convert search range limits to sample lags
+    min_lag = int(np.floor(srate / fmax))
+    max_lag = int(np.ceil(srate / fmin))
+    max_lag = min(max_lag, len(r) - 2)
+
+    if min_lag >= max_lag:
+        return 0.0
+
+    # 2. Find integer peak lag within our range
+    peak_lag = min_lag + np.argmax(r[min_lag:max_lag])
+
+    # 3. Apply Parabolic Peak Interpolation
+    if peak_lag > 0 and peak_lag < len(r) - 1:
+        alpha = r[peak_lag - 1]
+        beta = r[peak_lag]
+        gamma = r[peak_lag + 1]
+        
+        # Avoid division by zero
+        denom = alpha - 2 * beta + gamma
+        if abs(denom) > 1e-5:
+            p = 0.5 * (alpha - gamma) / denom
+            refined_lag = peak_lag + p
+        else:
+            refined_lag = peak_lag
+    else:
+        refined_lag = peak_lag
+
+    return srate / refined_lag
