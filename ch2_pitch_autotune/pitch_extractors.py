@@ -1,6 +1,18 @@
 import numpy as np 
 
 
+
+def pitch_track(signal, srate, hopSize, winSize, extractor):
+    offsets = np.arange(0, len(signal), hopSize)
+    pitch_track = np.zeros(len(offsets))
+    amp_track = np.zeros(len(offsets))
+
+    for (m,o) in enumerate(offsets):
+        frame = signal[o:o+winSize]
+        pitch_track[m] = extractor(frame, srate)
+        amp_track[m] = np.sqrt(np.mean(np.square(frame)))
+    return (amp_track, pitch_track)
+
 from scipy.signal import butter, lfilter
 
 def butter_lowpass_filter(data, cutoff, fs, order=5):
