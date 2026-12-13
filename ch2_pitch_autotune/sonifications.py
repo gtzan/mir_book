@@ -1,3 +1,6 @@
+import numpy as np
+
+
 def sonify(amp_track, pitch_track, srate, hop_size):
     times = np.arange(0.0, float(hop_size * len(pitch_track)) / srate,
                       float(hop_size) / srate)
