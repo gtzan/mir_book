@@ -215,7 +215,7 @@ def adaptive_steep_zcr(frame, srate, rms_thresh=0.01):
 
 
 
-ef pitch_acr_interpolated(frame, srate, fmin=80.0, fmax=800.0):
+def pitch_acr_interpolated(frame, srate, fmin=80.0, fmax=800.0):
     """
     Autocorrelation pitch tracker using Parabolic Interpolation
     to achieve sub-sample accuracy (better than 10 cents resolution) 
